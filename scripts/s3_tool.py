@@ -6,12 +6,11 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import hmac
+import http.client
 import os
 import pathlib
 import sys
-import urllib.error
 import urllib.parse
-import urllib.request
 import xml.etree.ElementTree as ET
 
 
@@ -99,14 +98,24 @@ def s3_request(
     url, headers = _sign(
         method, endpoint, path, query or {}, payload, access_key, secret_key, region
     )
-    req = urllib.request.Request(
-        url, data=payload if method == "PUT" else None, headers=headers, method=method
+    parsed = urllib.parse.urlparse(url)
+    target = parsed.path + (f"?{parsed.query}" if parsed.query else "")
+    conn_cls = (
+        http.client.HTTPSConnection
+        if parsed.scheme == "https"
+        else http.client.HTTPConnection
     )
+    conn = conn_cls(parsed.netloc, timeout=60)
     try:
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            return resp.status, resp.read()
-    except urllib.error.HTTPError as exc:
-        return exc.code, exc.read()
+        req_headers = dict(headers)
+        if method == "PUT":
+            req_headers["Content-Type"] = "application/octet-stream"
+            req_headers["Content-Length"] = str(len(payload))
+        conn.request(method, target, body=payload if method == "PUT" else None, headers=req_headers)
+        resp = conn.getresponse()
+        return resp.status, resp.read()
+    finally:
+        conn.close()
 
 
 def cmd_mb(bucket: str) -> None:
