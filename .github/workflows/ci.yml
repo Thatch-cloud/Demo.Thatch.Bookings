@@ -1,0 +1,102 @@
+name: Validate Examples
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check bash script syntax
+        run: |
+          for f in scripts/*.sh; do
+            bash -n "$f"
+          done
+
+      - name: Check Python syntax and JSON/JSONL templates
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, py_compile
+
+          root = pathlib.Path(".")
+          for py in sorted(root.rglob("*.py")):
+              py_compile.compile(str(py), doraise=True)
+              print("PY OK:", py)
+
+          for jf in sorted(root.rglob("*.json")):
+              json.loads(jf.read_text(encoding="utf-8"))
+              print("JSON OK:", jf)
+
+          for jlf in sorted(root.rglob("*.jsonl")):
+              lines = [l for l in jlf.read_text(encoding="utf-8").splitlines() if l.strip()]
+              assert lines, f"Empty JSONL: {jlf}"
+              for i, line in enumerate(lines, 1):
+                  json.loads(line)
+              print(f"JSONL OK ({len(lines)} rows):", jlf)
+          PY
+
+  sandbox-e2e:
+    needs: lint
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        example:
+          - 00-smoke
+          - 01-train-from-scratch
+          - 02-finetune-lora
+          - 03-chat-qwen3.8
+          - 04-image-ocr
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run ${{ matrix.example }} inside air-gapped read-only sandbox
+        run: |
+          chmod +x scripts/*.sh
+          ./scripts/run-local.sh "${{ matrix.example }}"
+
+      - name: Verify expected outputs and logs for ${{ matrix.example }}
+        run: |
+          OUT="local-run/${{ matrix.example }}/out"
+          LOGS="local-run/${{ matrix.example }}/logs"
+          case "${{ matrix.example }}" in
+            00-smoke)
+              test -s "${OUT}/summary.json"
+              test -s "${OUT}/processed/hello.txt"
+              test -s "${LOGS}/run.log"
+              cat "${OUT}/summary.json"
+              ;;
+            01-train-from-scratch)
+              test -s "${OUT}/model.pt"
+              test -s "${OUT}/vocab.json"
+              test -s "${OUT}/metrics.json"
+              test -s "${OUT}/sample_generations.txt"
+              test -s "${LOGS}/train.log"
+              cat "${OUT}/metrics.json"
+              ;;
+            02-finetune-lora)
+              test -s "${OUT}/adapter/adapter_config.json"
+              test -s "${OUT}/adapter/adapter_model.safetensors"
+              test -s "${OUT}/metrics.json"
+              test -s "${LOGS}/finetune.log"
+              cat "${OUT}/metrics.json"
+              ;;
+            03-chat-qwen3.8)
+              test -s "${OUT}/completions.jsonl"
+              test -s "${OUT}/benchmark.json"
+              test -s "${LOGS}/chat.log"
+              cat "${OUT}/benchmark.json"
+              ;;
+            04-image-ocr)
+              test -s "${OUT}/ocr_results.jsonl"
+              test -s "${OUT}/summary.json"
+              test -s "${OUT}/texts/invoice_001.txt"
+              test -s "${LOGS}/ocr.log"
+              cat "${OUT}/summary.json"
+              grep -i "THATCH" "${OUT}/texts/invoice_001.txt"
+              ;;
+          esac

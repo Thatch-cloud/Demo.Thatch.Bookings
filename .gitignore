@@ -1,0 +1,15 @@
+.env
+.env.local
+results/
+local-run/
+weights/
+**/__pycache__/
+*.pyc
+*.pt
+*.pth
+*.safetensors
+*.bin
+*.gguf
+.DS_Store
+Thumbs.db
+examples/04-image-ocr/sample-data/images/*.png

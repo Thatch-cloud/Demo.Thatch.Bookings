@@ -1,0 +1,18 @@
+{
+  "name": "__RUN_NAME__",
+  "class": "tt-p150-t120.1x1",
+  "max_runtime_seconds": 3600,
+  "image": "__IMAGE_DIGEST__",
+  "network": "none",
+  "inputs": [
+    {
+      "channel": "weights",
+      "uri": "thatch://tenants/__TENANT_ID_LOWER__/models/base-finetune/"
+    },
+    {
+      "channel": "dataset",
+      "uri": "thatch://tenants/__TENANT_ID_LOWER__/demos/02-finetune-lora/dataset/"
+    }
+  ],
+  "output": "thatch://tenants/__TENANT_ID_LOWER__/out/__RUN_NAME__/"
+}

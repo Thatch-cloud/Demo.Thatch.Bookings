@@ -1,0 +1,10 @@
+{"text": "Thatch runs containerised AI workloads on Tenstorrent Blackhole accelerators with air-gapped execution."}
+{"text": "Datasets and base model weights live in per-tenant Ceph S3 object storage at s3.thatch.cloud."}
+{"text": "Code images live in registry.thatch.cloud and are pinned by immutable sha256 digest before launch."}
+{"text": "Stage in copies declared S3 channels to /thatch/in before allocating accelerator hardware."}
+{"text": "During execution, /thatch/in is read-only and /thatch/out and /thatch/logs are read-write."}
+{"text": "Stage out uploads trained checkpoints, metrics, and logs back to the tenant S3 output prefix."}
+{"text": "Tenstorrent Blackhole P150 cards provide 32 GiB of GDDR6 memory per card for training and inference."}
+{"text": "Keeping datasets out of container images lets teams reuse one digest across hundreds of training runs."}
+{"text": "Every booking runs with network disabled and a read-only root filesystem for strict workload isolation."}
+{"text": "Thatch hardware shapes scale from single-card 1x1 runs up to multi-card 2x4 meshes."}

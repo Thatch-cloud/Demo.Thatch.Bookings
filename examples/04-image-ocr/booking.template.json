@@ -1,0 +1,14 @@
+{
+  "name": "__RUN_NAME__",
+  "class": "tt-p150-t120.1x1",
+  "max_runtime_seconds": 1800,
+  "image": "__IMAGE_DIGEST__",
+  "network": "none",
+  "inputs": [
+    {
+      "channel": "images",
+      "uri": "thatch://tenants/__TENANT_ID_LOWER__/demos/04-image-ocr/images/"
+    }
+  ],
+  "output": "thatch://tenants/__TENANT_ID_LOWER__/out/__RUN_NAME__/"
+}
