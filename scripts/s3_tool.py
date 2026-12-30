@@ -110,6 +110,9 @@ def s3_request(
 
 
 def cmd_mb(bucket: str) -> None:
+    head_status, _ = s3_request("HEAD", bucket)
+    if head_status == 200:
+        return
     status, body = s3_request("PUT", bucket)
     if status in (200, 204, 409):
         return
