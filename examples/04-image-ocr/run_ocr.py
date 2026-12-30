@@ -22,7 +22,9 @@ IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp", ".bmp"}
 
 
 def detect_hardware() -> dict:
-    tt_nodes = sorted(set(glob.glob("/dev/tenstorrent*") + glob.glob("/dev/tenstorrent/*")))
+    tt_nodes = sorted(
+        p for p in glob.glob("/dev/tenstorrent/*") if not os.path.isdir(p)
+    )
     ttnn_available = False
     try:
         import ttnn  # type: ignore  # noqa: F401

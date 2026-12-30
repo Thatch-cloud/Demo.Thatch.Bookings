@@ -35,7 +35,9 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, Qwen2Config, Qwen2
 
 
 def detect_hardware() -> dict:
-    tt_nodes = sorted(set(glob.glob("/dev/tenstorrent*") + glob.glob("/dev/tenstorrent/*")))
+    tt_nodes = sorted(
+        p for p in glob.glob("/dev/tenstorrent/*") if not os.path.isdir(p)
+    )
     ttnn_available = False
     vllm_available = False
     try:

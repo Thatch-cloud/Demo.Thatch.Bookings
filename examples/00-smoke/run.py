@@ -19,10 +19,9 @@ def get_dir(env_key: str, default: str) -> pathlib.Path:
 
 
 def detect_tenstorrent() -> dict:
-    devices = sorted(glob.glob("/dev/tenstorrent*")) + sorted(
-        glob.glob("/dev/tenstorrent/*")
+    devices = sorted(
+        p for p in glob.glob("/dev/tenstorrent/*") if not os.path.isdir(p)
     )
-    devices = sorted(set(devices))
     ttnn_version = None
     try:
         import ttnn  # type: ignore
