@@ -11,6 +11,7 @@ fi
 WEIGHTS_DIR="${2:-}"
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 EXAMPLE_DIR="${REPO_ROOT}/examples/${EXAMPLE}"
+S3_TOOL="${REPO_ROOT}/scripts/s3_tool.py"
 
 if [ ! -d "${EXAMPLE_DIR}" ]; then
   echo "Unknown example: ${EXAMPLE}" >&2
@@ -26,62 +27,87 @@ S3_ENDPOINT="${THATCH_S3_ENDPOINT:-https://s3.thatch.cloud}"
 BUCKET="thatch-t-${TENANT_LOWER}"
 
 export AWS_DEFAULT_REGION="${AWS_DEFAULT_REGION:-us-east-1}"
-aws configure set default.s3.addressing_style path >/dev/null 2>&1 || true
+export THATCH_S3_ENDPOINT="${S3_ENDPOINT}"
+
+USE_AWS=0
+if command -v aws >/dev/null 2>&1; then
+  USE_AWS=1
+  aws configure set default.s3.addressing_style path >/dev/null 2>&1 || true
+fi
+
+s3_mb() {
+  if [ "${USE_AWS}" -eq 1 ]; then
+    aws --endpoint-url "${S3_ENDPOINT}" s3 mb "s3://${BUCKET}" 2>/dev/null || true
+  else
+    python3 "${S3_TOOL}" mb "${BUCKET}"
+  fi
+}
+
+s3_upload_dir() {
+  local src="$1"
+  local prefix="$2"
+  if [ "${USE_AWS}" -eq 1 ]; then
+    aws --endpoint-url "${S3_ENDPOINT}" s3 cp "${src}/" "s3://${BUCKET}/${prefix}/" --recursive
+  else
+    python3 "${S3_TOOL}" upload "${src}" "${BUCKET}" "${prefix}"
+  fi
+}
+
+s3_ls_prefix() {
+  local prefix="$1"
+  if [ "${USE_AWS}" -eq 1 ]; then
+    aws --endpoint-url "${S3_ENDPOINT}" s3 ls "s3://${BUCKET}/${prefix}/" --recursive
+  else
+    python3 "${S3_TOOL}" ls "${BUCKET}" "${prefix}/"
+  fi
+}
 
 echo "==> Ensuring bucket s3://${BUCKET} exists at ${S3_ENDPOINT}"
-aws --endpoint-url "${S3_ENDPOINT}" s3 mb "s3://${BUCKET}" 2>/dev/null || true
+s3_mb
 
 case "${EXAMPLE}" in
   00-smoke)
-    aws --endpoint-url "${S3_ENDPOINT}" s3 cp \
-      "${EXAMPLE_DIR}/sample-data/" \
-      "s3://${BUCKET}/demos/00-smoke/dataset/" --recursive
+    s3_upload_dir "${EXAMPLE_DIR}/sample-data" "demos/00-smoke/dataset"
     ;;
   01-train-from-scratch)
-    aws --endpoint-url "${S3_ENDPOINT}" s3 cp \
-      "${EXAMPLE_DIR}/sample-data/dataset/" \
-      "s3://${BUCKET}/demos/01-train-from-scratch/dataset/" --recursive
-    aws --endpoint-url "${S3_ENDPOINT}" s3 cp \
-      "${EXAMPLE_DIR}/sample-data/config/" \
-      "s3://${BUCKET}/demos/01-train-from-scratch/config/" --recursive
+    s3_upload_dir "${EXAMPLE_DIR}/sample-data/dataset" "demos/01-train-from-scratch/dataset"
+    s3_upload_dir "${EXAMPLE_DIR}/sample-data/config" "demos/01-train-from-scratch/config"
     ;;
   02-finetune-lora)
-    aws --endpoint-url "${S3_ENDPOINT}" s3 cp \
-      "${EXAMPLE_DIR}/sample-data/dataset/" \
-      "s3://${BUCKET}/demos/02-finetune-lora/dataset/" --recursive
+    s3_upload_dir "${EXAMPLE_DIR}/sample-data/dataset" "demos/02-finetune-lora/dataset"
     if [ -n "${WEIGHTS_DIR}" ]; then
-      aws --endpoint-url "${S3_ENDPOINT}" s3 cp \
-        "${WEIGHTS_DIR}/" \
-        "s3://${BUCKET}/models/base-finetune/" --recursive
+      s3_upload_dir "${WEIGHTS_DIR}" "models/base-finetune"
     else
       echo "Note: pass a second argument [local-weights-dir] to upload base model weights to s3://${BUCKET}/models/base-finetune/"
     fi
     ;;
   03-chat-qwen3.8)
-    aws --endpoint-url "${S3_ENDPOINT}" s3 cp \
-      "${EXAMPLE_DIR}/sample-data/prompts/" \
-      "s3://${BUCKET}/demos/03-chat-qwen3.8/prompts/" --recursive
+    s3_upload_dir "${EXAMPLE_DIR}/sample-data/prompts" "demos/03-chat-qwen3.8/prompts"
     if [ -n "${WEIGHTS_DIR}" ]; then
-      aws --endpoint-url "${S3_ENDPOINT}" s3 cp \
-        "${WEIGHTS_DIR}/" \
-        "s3://${BUCKET}/models/qwen3.8/" --recursive
+      s3_upload_dir "${WEIGHTS_DIR}" "models/qwen3.8"
     else
       echo "Note: pass a second argument [local-weights-dir] to upload Qwen3.8 weights to s3://${BUCKET}/models/qwen3.8/"
     fi
     ;;
   04-image-ocr)
     IMG_DIR="${EXAMPLE_DIR}/sample-data/images"
-    if [ ! -d "${IMG_DIR}" ] || [ -z "$(ls -A "${IMG_DIR}" 2>/dev/null || true)" ]; then
+    mkdir -p "${IMG_DIR}"
+    if [ -z "$(ls -A "${IMG_DIR}" 2>/dev/null || true)" ]; then
       echo "==> Generating synthetic sample invoice/receipt PNGs"
-      python3 "${EXAMPLE_DIR}/sample-data/generate_sample_images.py" "${IMG_DIR}"
+      if python3 -c "import PIL" >/dev/null 2>&1; then
+        python3 "${EXAMPLE_DIR}/sample-data/generate_sample_images.py" "${IMG_DIR}"
+      else
+        LOCAL_TAG="thatch-demo-04-image-ocr:img-gen"
+        docker build -t "${LOCAL_TAG}" "${EXAMPLE_DIR}"
+        chmod 0777 "${IMG_DIR}"
+        docker run --rm --entrypoint python3 \
+          -v "${EXAMPLE_DIR}/sample-data:/sample-data:rw" \
+          "${LOCAL_TAG}" /sample-data/generate_sample_images.py /sample-data/images
+      fi
     fi
-    aws --endpoint-url "${S3_ENDPOINT}" s3 cp \
-      "${IMG_DIR}/" \
-      "s3://${BUCKET}/demos/04-image-ocr/images/" --recursive
+    s3_upload_dir "${IMG_DIR}" "demos/04-image-ocr/images"
     if [ -n "${WEIGHTS_DIR}" ]; then
-      aws --endpoint-url "${S3_ENDPOINT}" s3 cp \
-        "${WEIGHTS_DIR}/" \
-        "s3://${BUCKET}/models/ocr/" --recursive
+      s3_upload_dir "${WEIGHTS_DIR}" "models/ocr"
     else
       echo "Note: no OCR weights dir supplied; container will run built-in offline Tesseract fallback unless weights are uploaded to s3://${BUCKET}/models/ocr/"
     fi
@@ -93,4 +119,4 @@ case "${EXAMPLE}" in
 esac
 
 echo "==> Uploaded objects under s3://${BUCKET}/demos/${EXAMPLE}/:"
-aws --endpoint-url "${S3_ENDPOINT}" s3 ls "s3://${BUCKET}/demos/${EXAMPLE}/" --recursive
+s3_ls_prefix "demos/${EXAMPLE}"
