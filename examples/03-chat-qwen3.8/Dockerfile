@@ -12,5 +12,4 @@ RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/wh
 
 COPY run_chat.py /app/run_chat.py
 
-USER 65532:65532
 ENTRYPOINT ["python3", "/app/run_chat.py"]

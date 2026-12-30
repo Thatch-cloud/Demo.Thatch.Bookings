@@ -10,5 +10,4 @@ RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/wh
 
 COPY train.py /app/train.py
 
-USER 65532:65532
 ENTRYPOINT ["python3", "/app/train.py"]

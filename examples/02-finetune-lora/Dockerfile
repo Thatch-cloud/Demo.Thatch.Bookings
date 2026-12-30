@@ -12,5 +12,4 @@ RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/wh
 
 COPY finetune.py /app/finetune.py
 
-USER 65532:65532
 ENTRYPOINT ["python3", "/app/finetune.py"]
