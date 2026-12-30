@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import atexit
 import datetime as dt
 import glob
 import json
@@ -11,6 +12,23 @@ import pathlib
 import shutil
 import sys
 import time
+
+
+def _bootstrap_readonly_tmp() -> None:
+    if os.access("/tmp", os.W_OK):
+        return
+    base = pathlib.Path(os.environ.get("THATCH_LOG_DIR", "/thatch/logs"))
+    tmp = base / ".tmp"
+    tmp.mkdir(parents=True, exist_ok=True)
+    for var in ("TMPDIR", "TEMP", "TMP"):
+        os.environ[var] = str(tmp)
+    os.environ["HF_HOME"] = str(tmp / "hf")
+    os.environ["TORCH_HOME"] = str(tmp / "torch")
+    os.environ["TORCHINDUCTOR_CACHE_DIR"] = str(tmp / "inductor")
+    atexit.register(shutil.rmtree, tmp, True)
+
+
+_bootstrap_readonly_tmp()
 
 import torch
 from peft import LoraConfig, TaskType, get_peft_model
@@ -68,24 +86,13 @@ def main() -> int:
     log_dir.mkdir(parents=True, exist_ok=True)
     log_file = log_dir / "finetune.log"
 
-    scratch_tmp = None
-    if not os.access("/tmp", os.W_OK):
-        scratch_tmp = log_dir / ".tmp"
-        scratch_tmp.mkdir(parents=True, exist_ok=True)
-        os.environ["TMPDIR"] = str(scratch_tmp)
-        os.environ["HF_HOME"] = str(scratch_tmp / "hf")
-
     def log(msg: str) -> None:
         line = f"[{dt.datetime.now(dt.timezone.utc).isoformat()}] {msg}"
         print(line, flush=True)
         with log_file.open("a", encoding="utf-8") as fh:
             fh.write(line + "\n")
 
-    try:
-        return run_finetune(input_dir, output_dir, log)
-    finally:
-        if scratch_tmp is not None and scratch_tmp.exists():
-            shutil.rmtree(scratch_tmp, ignore_errors=True)
+    return run_finetune(input_dir, output_dir, log)
 
 
 def run_finetune(input_dir: pathlib.Path, output_dir: pathlib.Path, log) -> int:

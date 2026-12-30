@@ -4,9 +4,7 @@ FROM ${BASE_IMAGE}
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     HF_HUB_OFFLINE=1 \
-    TRANSFORMERS_OFFLINE=1 \
-    HF_HOME=/tmp/hf \
-    TORCH_HOME=/tmp/torch
+    TRANSFORMERS_OFFLINE=1
 
 WORKDIR /app
 COPY requirements.txt /app/requirements.txt

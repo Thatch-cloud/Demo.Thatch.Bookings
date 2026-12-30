@@ -105,7 +105,7 @@ Launch the booking in **app.thatch.cloud → Card bookings** (or pass `--submit`
 Every Dockerfile in this repo follows Thatch's production booking posture:
 
 - **Air-gapped (`network: none`):** All Python packages and system libraries are installed during `docker build`. Hugging Face libraries run with `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1`.
-- **Read-only root filesystem (`readOnlyRootFilesystem: true`):** `PYTHONDONTWRITEBYTECODE=1`, no writes outside `$THATCH_OUTPUT_DIR` (`/thatch/out`) and `$THATCH_LOG_DIR` (`/thatch/logs`).
+- **Read-only root filesystem (`readOnlyRootFilesystem: true`):** `PYTHONDONTWRITEBYTECODE=1`, no writes outside `$THATCH_OUTPUT_DIR` (`/thatch/out`) and `$THATCH_LOG_DIR` (`/thatch/logs`). PyTorch/Transformers jobs bootstrap a temporary `TMPDIR` under `$THATCH_LOG_DIR/.tmp` *before* `import torch` and clean it up via `atexit` so `torch._dynamo` never fails on read-only `/tmp`.
 - **Non-root execution & user namespace isolation (`hostUsers: false`):** Images define a non-root `USER` (`65532` or `1000`).
 - **Digest-pinned images:** Every booking references `@sha256:<64-hex>`, never a mutable tag.
 - **Explicit log capture:** Scripts mirror log lines to `$THATCH_LOG_DIR/run.log` so logs are always staged out to `<output>_logs/`.

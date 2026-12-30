@@ -3,14 +3,32 @@
 
 from __future__ import annotations
 
+import atexit
 import datetime as dt
 import glob
 import json
 import math
 import os
 import pathlib
+import shutil
 import sys
 import time
+
+
+def _bootstrap_readonly_tmp() -> None:
+    if os.access("/tmp", os.W_OK):
+        return
+    base = pathlib.Path(os.environ.get("THATCH_LOG_DIR", "/thatch/logs"))
+    tmp = base / ".tmp"
+    tmp.mkdir(parents=True, exist_ok=True)
+    for var in ("TMPDIR", "TEMP", "TMP"):
+        os.environ[var] = str(tmp)
+    os.environ["TORCH_HOME"] = str(tmp / "torch")
+    os.environ["TORCHINDUCTOR_CACHE_DIR"] = str(tmp / "inductor")
+    atexit.register(shutil.rmtree, tmp, True)
+
+
+_bootstrap_readonly_tmp()
 
 import torch
 import torch.nn as nn

@@ -134,8 +134,11 @@ def main() -> int:
     if not os.access("/tmp", os.W_OK):
         scratch_tmp = log_dir / ".tmp"
         scratch_tmp.mkdir(parents=True, exist_ok=True)
-        os.environ["TMPDIR"] = str(scratch_tmp)
+        for var in ("TMPDIR", "TEMP", "TMP"):
+            os.environ[var] = str(scratch_tmp)
         os.environ["HF_HOME"] = str(scratch_tmp / "hf")
+        os.environ["TORCH_HOME"] = str(scratch_tmp / "torch")
+        os.environ["TORCHINDUCTOR_CACHE_DIR"] = str(scratch_tmp / "inductor")
 
     def log(msg: str) -> None:
         line = f"[{dt.datetime.now(dt.timezone.utc).isoformat()}] {msg}"

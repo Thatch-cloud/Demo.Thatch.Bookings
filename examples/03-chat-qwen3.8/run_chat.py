@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import atexit
 import datetime as dt
 import glob
 import json
@@ -11,6 +12,23 @@ import pathlib
 import shutil
 import sys
 import time
+
+
+def _bootstrap_readonly_tmp() -> None:
+    if os.access("/tmp", os.W_OK):
+        return
+    base = pathlib.Path(os.environ.get("THATCH_LOG_DIR", "/thatch/logs"))
+    tmp = base / ".tmp"
+    tmp.mkdir(parents=True, exist_ok=True)
+    for var in ("TMPDIR", "TEMP", "TMP"):
+        os.environ[var] = str(tmp)
+    os.environ["HF_HOME"] = str(tmp / "hf")
+    os.environ["TORCH_HOME"] = str(tmp / "torch")
+    os.environ["TORCHINDUCTOR_CACHE_DIR"] = str(tmp / "inductor")
+    atexit.register(shutil.rmtree, tmp, True)
+
+
+_bootstrap_readonly_tmp()
 
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer, Qwen2Config, Qwen2ForCausalLM
@@ -236,70 +254,59 @@ def main() -> int:
     log_dir.mkdir(parents=True, exist_ok=True)
     log_file = log_dir / "chat.log"
 
-    scratch_tmp = None
-    if not os.access("/tmp", os.W_OK):
-        scratch_tmp = log_dir / ".tmp"
-        scratch_tmp.mkdir(parents=True, exist_ok=True)
-        os.environ["TMPDIR"] = str(scratch_tmp)
-        os.environ["HF_HOME"] = str(scratch_tmp / "hf")
-
     def log(msg: str) -> None:
         line = f"[{dt.datetime.now(dt.timezone.utc).isoformat()}] {msg}"
         print(line, flush=True)
         with log_file.open("a", encoding="utf-8") as fh:
             fh.write(line + "\n")
 
-    try:
-        hw = detect_hardware()
-        log(f"Hardware probe: {json.dumps(hw)}")
+    hw = detect_hardware()
+    log(f"Hardware probe: {json.dumps(hw)}")
 
-        prompts = load_prompts(input_dir / "prompts")
-        log(f"Loaded {len(prompts)} chat prompts")
+    prompts = load_prompts(input_dir / "prompts")
+    log(f"Loaded {len(prompts)} chat prompts")
 
-        weights_dir = input_dir / "weights"
-        if weights_dir.exists():
-            if not (weights_dir / "config.json").exists():
-                log(f"ERROR: {weights_dir} is mounted but missing config.json")
-                return 1
-            if hw["vllm_available"] and hw["device_count"] > 0:
-                backend = "vllm_tt_offline"
-                tp_size = int(os.environ.get("TENSOR_PARALLEL_SIZE", str(hw["device_count"])))
-                results = run_vllm_offline(weights_dir, prompts, tp_size, log)
-            else:
-                backend = "transformers_offline"
-                results = run_transformers_offline(weights_dir, prompts, log)
+    weights_dir = input_dir / "weights"
+    if weights_dir.exists():
+        if not (weights_dir / "config.json").exists():
+            log(f"ERROR: {weights_dir} is mounted but missing config.json")
+            return 1
+        if hw["vllm_available"] and hw["device_count"] > 0:
+            backend = "vllm_tt_offline"
+            tp_size = int(os.environ.get("TENSOR_PARALLEL_SIZE", str(hw["device_count"])))
+            results = run_vllm_offline(weights_dir, prompts, tp_size, log)
         else:
-            backend = "synthetic_qwen_smoke"
-            results = run_synthetic_qwen_smoke(prompts, log)
+            backend = "transformers_offline"
+            results = run_transformers_offline(weights_dir, prompts, log)
+    else:
+        backend = "synthetic_qwen_smoke"
+        results = run_synthetic_qwen_smoke(prompts, log)
 
-        completions_path = output_dir / "completions.jsonl"
-        with completions_path.open("w", encoding="utf-8") as fh:
-            for row in results:
-                fh.write(json.dumps(row) + "\n")
+    completions_path = output_dir / "completions.jsonl"
+    with completions_path.open("w", encoding="utf-8") as fh:
+        for row in results:
+            fh.write(json.dumps(row) + "\n")
 
-        total_prompt = sum(r["prompt_tokens"] for r in results)
-        total_gen = sum(r["generated_tokens"] for r in results)
-        total_elapsed = sum(r["elapsed_seconds"] for r in results)
+    total_prompt = sum(r["prompt_tokens"] for r in results)
+    total_gen = sum(r["generated_tokens"] for r in results)
+    total_elapsed = sum(r["elapsed_seconds"] for r in results)
 
-        benchmark = {
-            "example": "03-chat-qwen3.8",
-            "backend": backend,
-            "timestamp_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
-            "hardware": hw,
-            "prompts_count": len(results),
-            "total_prompt_tokens": total_prompt,
-            "total_generated_tokens": total_gen,
-            "total_elapsed_seconds": round(total_elapsed, 3),
-            "aggregate_gen_tok_s": round(total_gen / max(total_elapsed, 1e-6), 2),
-        }
-        (output_dir / "benchmark.json").write_text(
-            json.dumps(benchmark, indent=2) + "\n", encoding="utf-8"
-        )
-        log(f"Wrote {completions_path} and benchmark.json ({benchmark['aggregate_gen_tok_s']} tok/s)")
-        return 0
-    finally:
-        if scratch_tmp is not None and scratch_tmp.exists():
-            shutil.rmtree(scratch_tmp, ignore_errors=True)
+    benchmark = {
+        "example": "03-chat-qwen3.8",
+        "backend": backend,
+        "timestamp_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "hardware": hw,
+        "prompts_count": len(results),
+        "total_prompt_tokens": total_prompt,
+        "total_generated_tokens": total_gen,
+        "total_elapsed_seconds": round(total_elapsed, 3),
+        "aggregate_gen_tok_s": round(total_gen / max(total_elapsed, 1e-6), 2),
+    }
+    (output_dir / "benchmark.json").write_text(
+        json.dumps(benchmark, indent=2) + "\n", encoding="utf-8"
+    )
+    log(f"Wrote {completions_path} and benchmark.json ({benchmark['aggregate_gen_tok_s']} tok/s)")
+    return 0
 
 
 if __name__ == "__main__":

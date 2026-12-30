@@ -2,8 +2,7 @@ ARG BASE_IMAGE=python:3.12-slim
 FROM ${BASE_IMAGE}
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    TORCH_HOME=/tmp/torch
+    PYTHONUNBUFFERED=1
 
 WORKDIR /app
 COPY requirements.txt /app/requirements.txt
