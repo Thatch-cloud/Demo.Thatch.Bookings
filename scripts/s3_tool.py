@@ -44,7 +44,11 @@ def _sign(
         f"{urllib.parse.quote(k, safe='-_.~')}={urllib.parse.quote(v, safe='-_.~')}"
         for k, v in sorted(query.items())
     )
-    payload_hash = hashlib.sha256(payload).hexdigest()
+    payload_hash = (
+        "UNSIGNED-PAYLOAD"
+        if endpoint.startswith("https://")
+        else hashlib.sha256(payload).hexdigest()
+    )
     canonical_headers = (
         f"host:{host}\n"
         f"x-amz-content-sha256:{payload_hash}\n"
@@ -109,7 +113,6 @@ def s3_request(
     try:
         req_headers = dict(headers)
         if method == "PUT":
-            req_headers["Content-Type"] = "application/octet-stream"
             req_headers["Content-Length"] = str(len(payload))
         conn.request(method, target, body=payload if method == "PUT" else None, headers=req_headers)
         resp = conn.getresponse()
